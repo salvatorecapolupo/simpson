@@ -1,0 +1,746 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Il Paradosso di Simpson</title>
+<style>
+  :root {
+    --bg: #f7f6f3;
+    --surface: #ffffff;
+    --border: #e0ddd6;
+    --text: #1a1916;
+    --muted: #6b6860;
+    --accent: #1a1916;
+    --blue: #1d5fa8;
+    --blue-bg: #e8f0fb;
+    --green: #2a7a3b;
+    --green-bg: #e6f4ea;
+    --red: #c0392b;
+    --red-bg: #fdecea;
+    --orange: #d4650a;
+    --orange-bg: #fef0e3;
+    --step-active: #1a1916;
+    --step-done: #2a7a3b;
+    --font: 'Georgia', serif;
+    --mono: 'Courier New', monospace;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    font-family: var(--font);
+    color: var(--text);
+    line-height: 1.7;
+    font-size: 16px;
+  }
+  header {
+    background: var(--text);
+    color: #f7f6f3;
+    padding: 2.5rem 1.5rem 2rem;
+    text-align: center;
+  }
+  header h1 { font-size: clamp(1.6rem, 5vw, 2.4rem); font-weight: normal; letter-spacing: -.5px; }
+  header p { margin-top: .5rem; font-size: .95rem; color: #aaa; font-family: sans-serif; }
+
+  .container { max-width: 780px; margin: 0 auto; padding: 2rem 1rem 4rem; }
+
+  /* STEP PANELS */
+  .step {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    margin-bottom: 1.5rem;
+    overflow: hidden;
+  }
+  .step-header {
+    display: flex;
+    align-items: flex-start;
+    gap: 1rem;
+    padding: 1.25rem 1.5rem;
+    cursor: pointer;
+    user-select: none;
+  }
+  .step-num {
+    background: var(--text);
+    color: #fff;
+    font-family: sans-serif;
+    font-size: .8rem;
+    font-weight: 700;
+    width: 28px; height: 28px;
+    border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    flex-shrink: 0;
+    margin-top: 2px;
+  }
+  .step-num.done { background: var(--green); }
+  .step-title { font-size: 1.05rem; font-weight: bold; flex: 1; }
+  .step-subtitle { font-size: .85rem; color: var(--muted); font-family: sans-serif; margin-top: 2px; }
+  .step-toggle { font-size: 1.2rem; color: var(--muted); transition: transform .2s; margin-top: 4px; }
+  .step.open .step-toggle { transform: rotate(180deg); }
+  .step-body { padding: 0 1.5rem 1.5rem; display: none; }
+  .step.open .step-body { display: block; }
+
+  /* CONTENT INSIDE STEPS */
+  .prose { font-size: .95rem; color: var(--text); line-height: 1.8; }
+  .prose p { margin-bottom: 1rem; }
+  .prose strong { font-style: normal; }
+  .prose em { color: var(--muted); font-style: normal; }
+
+  .callout {
+    border-left: 3px solid var(--text);
+    padding: .75rem 1rem;
+    margin: 1rem 0;
+    font-size: .9rem;
+    font-family: sans-serif;
+    background: var(--bg);
+    color: var(--muted);
+  }
+  .callout.warn { border-color: var(--orange); background: var(--orange-bg); color: var(--orange); }
+  .callout.ok { border-color: var(--green); background: var(--green-bg); color: var(--green); }
+  .callout.ko { border-color: var(--red); background: var(--red-bg); color: var(--red); }
+  .callout.info { border-color: var(--blue); background: var(--blue-bg); color: var(--blue); }
+
+  /* TABLE */
+  .tbl-wrap { overflow-x: auto; margin: 1rem 0; }
+  table { width: 100%; border-collapse: collapse; font-family: sans-serif; font-size: .85rem; }
+  th { background: var(--text); color: #fff; padding: 8px 12px; text-align: left; font-weight: 600; }
+  td { padding: 8px 12px; border-bottom: 1px solid var(--border); }
+  tr:last-child td { border-bottom: none; }
+  tr:nth-child(even) td { background: var(--bg); }
+  .tag {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 4px;
+    font-size: .78rem;
+    font-family: sans-serif;
+    font-weight: 600;
+  }
+  .tag-a { background: var(--blue-bg); color: var(--blue); }
+  .tag-b { background: var(--green-bg); color: var(--green); }
+  .tag-total { background: #f0eee9; color: var(--muted); }
+  .tag-ko { background: var(--red-bg); color: var(--red); }
+  .tag-ok { background: var(--green-bg); color: var(--green); }
+
+  /* BAR VIZ */
+  .bar-section { margin: 1.2rem 0; }
+  .bar-row { margin-bottom: 10px; }
+  .bar-label { font-family: sans-serif; font-size: .82rem; color: var(--muted); margin-bottom: 3px; display: flex; justify-content: space-between; }
+  .bar-track { background: var(--bg); border-radius: 4px; height: 28px; position: relative; overflow: hidden; border: 1px solid var(--border); }
+  .bar-fill { height: 100%; border-radius: 3px; display: flex; align-items: center; padding-left: 8px; font-size: .8rem; font-family: sans-serif; font-weight: 700; color: #fff; transition: width .5s ease; min-width: 0; }
+  .bar-fill.a { background: var(--blue); }
+  .bar-fill.b { background: var(--green); }
+  .bar-fill.total-a { background: #c0392b; }
+  .bar-fill.total-b { background: #8e44ad; }
+
+  /* FORM */
+  .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin: 1rem 0; }
+  @media (max-width: 520px) { .form-grid { grid-template-columns: 1fr; } }
+  .form-card {
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 1rem;
+    background: var(--bg);
+  }
+  .form-card h4 {
+    font-size: .88rem;
+    font-family: sans-serif;
+    font-weight: 700;
+    margin-bottom: .75rem;
+    padding-bottom: .5rem;
+    border-bottom: 1px solid var(--border);
+  }
+  .form-card h4 .tag { margin-left: 6px; }
+  .field { margin-bottom: .6rem; }
+  .field label { font-size: .8rem; font-family: sans-serif; color: var(--muted); display: block; margin-bottom: 2px; }
+  .field input[type=number] {
+    width: 100%;
+    padding: 6px 10px;
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    font-size: .95rem;
+    font-family: sans-serif;
+    background: #fff;
+    color: var(--text);
+  }
+  .field input:focus { outline: 2px solid var(--text); outline-offset: 1px; }
+  .field .rate-badge {
+    display: inline-block;
+    font-family: sans-serif;
+    font-size: .8rem;
+    margin-top: 3px;
+    color: var(--muted);
+  }
+
+  .presets { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 1rem; }
+  .preset-btn {
+    padding: 5px 12px;
+    font-size: .8rem;
+    font-family: sans-serif;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    background: #fff;
+    cursor: pointer;
+    transition: all .15s;
+  }
+  .preset-btn:hover, .preset-btn.active { background: var(--text); color: #fff; border-color: var(--text); }
+
+  .result-box {
+    border: 2px solid var(--border);
+    border-radius: 8px;
+    padding: 1.25rem 1.5rem;
+    margin-top: 1.5rem;
+    font-family: sans-serif;
+  }
+  .result-box.paradox { border-color: var(--red); background: var(--red-bg); }
+  .result-box.no-paradox { border-color: var(--green); background: var(--green-bg); }
+  .result-title { font-size: 1rem; font-weight: 700; margin-bottom: .5rem; }
+  .result-title.paradox { color: var(--red); }
+  .result-title.no-paradox { color: var(--green); }
+  .result-explain { font-size: .85rem; color: var(--muted); line-height: 1.6; }
+
+  .score-row { display: flex; gap: 1rem; margin: 1rem 0; flex-wrap: wrap; }
+  .score-card {
+    flex: 1; min-width: 120px;
+    text-align: center;
+    padding: .75rem;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    background: #fff;
+  }
+  .score-card .sc-label { font-size: .75rem; color: var(--muted); margin-bottom: 4px; }
+  .score-card .sc-val { font-size: 1.5rem; font-weight: 700; font-family: sans-serif; }
+  .score-card.blue-card .sc-val { color: var(--blue); }
+  .score-card.green-card .sc-val { color: var(--green); }
+  .score-card.red-card { background: var(--red-bg); border-color: #f5a9a3; }
+  .score-card.red-card .sc-val { color: var(--red); }
+
+  .breakdown-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 1rem 0; }
+  @media (max-width: 440px) { .breakdown-grid { grid-template-columns: 1fr; } }
+  .breakdown-cell {
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: .75rem;
+    background: #fff;
+    font-family: sans-serif;
+    font-size: .83rem;
+  }
+  .breakdown-cell .bc-label { color: var(--muted); margin-bottom: 4px; }
+  .breakdown-cell .bc-val { font-size: 1.1rem; font-weight: 700; }
+  .breakdown-cell.win .bc-val { color: var(--blue); }
+  .breakdown-cell.lose .bc-val { color: var(--green); }
+
+  /* WEIGHT VIZ */
+  .weight-viz { margin: 1.2rem 0; }
+  .wv-label { font-family: sans-serif; font-size: .82rem; color: var(--muted); margin-bottom: 4px; }
+  .wv-track { height: 32px; border-radius: 6px; display: flex; overflow: hidden; border: 1px solid var(--border); margin-bottom: 6px; }
+  .wv-seg { display: flex; align-items: center; justify-content: center; font-size: .75rem; font-weight: 700; font-family: sans-serif; color: #fff; transition: width .5s; overflow: hidden; white-space: nowrap; padding: 0 4px; }
+  .wv-seg.s1 { background: var(--blue); }
+  .wv-seg.s2 { background: #6fa8dc; }
+  .wv-seg.s3 { background: var(--green); }
+  .wv-seg.s4 { background: #93c47d; }
+
+  hr { border: none; border-top: 1px solid var(--border); margin: 1.2rem 0; }
+
+  footer { text-align: center; font-size: .8rem; color: var(--muted); font-family: sans-serif; padding: 2rem 1rem; border-top: 1px solid var(--border); }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Il Paradosso di Simpson</h1>
+  <p>Come i dati aggregati possono ingannare — e come smascherarlo</p>
+</header>
+
+<div class="container">
+
+  <!-- STEP 1 -->
+  <div class="step open" id="step1">
+    <div class="step-header" onclick="toggleStep('step1')">
+      <div class="step-num" id="num1">1</div>
+      <div style="flex:1">
+        <div class="step-title">Cos'è il Paradosso di Simpson?</div>
+        <div class="step-subtitle">La definizione in parole semplici</div>
+      </div>
+      <div class="step-toggle">▼</div>
+    </div>
+    <div class="step-body">
+      <div class="prose">
+        <p>Immagina un farmaco. Lo testi su due gruppi di pazienti: malati <em>lievi</em> e malati <em>gravi</em>.</p>
+        <p>Nel gruppo dei <strong>malati lievi</strong>, il farmaco A guarisce il 75% dei pazienti. Il farmaco B ne guarisce il 60%. <strong>A vince.</strong></p>
+        <p>Nel gruppo dei <strong>malati gravi</strong>, il farmaco A guarisce il 20% dei pazienti. Il farmaco B ne guarisce il 15%. <strong>A vince ancora.</strong></p>
+        <p>Quindi A è chiaramente il migliore, giusto? Ora guarda il totale aggregato:</p>
+      </div>
+      <div class="tbl-wrap">
+        <table>
+          <tr><th>Gruppo</th><th>Farmaco A</th><th>Farmaco B</th><th>Chi vince?</th></tr>
+          <tr><td>Malati lievi</td><td>75% (60/80)</td><td>60% (12/20)</td><td><span class="tag tag-ok">A ✓</span></td></tr>
+          <tr><td>Malati gravi</td><td>20% (10/50)</td><td>15% (6/40)</td><td><span class="tag tag-ok">A ✓</span></td></tr>
+          <tr><td><strong>Totale</strong></td><td><strong>53% (70/130)</strong></td><td><strong>60% (18/60)</strong></td><td><span class="tag tag-ko">B ??? ✓</span></td></tr>
+        </table>
+      </div>
+      <div class="callout ko">
+        A vince in ogni sottogruppo, ma perde nel totale. Questo è il Paradosso di Simpson.
+      </div>
+      <div class="prose">
+        <p>Non è un errore di calcolo. I numeri tornano. È un effetto statistico reale, e capita spesso in dati clinici, dati scolastici, sport, economia.</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- STEP 2 -->
+  <div class="step" id="step2">
+    <div class="step-header" onclick="toggleStep('step2')">
+      <div class="step-num" id="num2">2</div>
+      <div style="flex:1">
+        <div class="step-title">Perché succede? La variabile nascosta</div>
+        <div class="step-subtitle">Il peso dei sottogruppi è il vero colpevole</div>
+      </div>
+      <div class="step-toggle">▼</div>
+    </div>
+    <div class="step-body">
+      <div class="prose">
+        <p>Il trucco sta nella <strong>distribuzione delle persone tra i sottogruppi</strong>. Non conta solo il tasso — conta quante persone sono in ogni categoria.</p>
+        <p>Nell'esempio sopra, il farmaco A è stato testato su <strong>molti più malati gravi</strong> (50) rispetto al farmaco B (40). I malati gravi hanno tassi di guarigione bassi per definizione, quindi trascinano verso il basso la media di A.</p>
+      </div>
+      <div class="callout info">
+        La "variabile nascosta" è il mix di casi — la proporzione di pazienti lievi vs gravi nei due gruppi.
+      </div>
+      <div class="wv-label" style="font-family:sans-serif;font-size:.85rem;font-weight:700;margin:1rem 0 .3rem">Composizione del campione — Farmaco A (130 pazienti)</div>
+      <div class="wv-track" style="height:36px">
+        <div class="wv-seg s1" style="width:61.5%">Lievi: 80 (62%)</div>
+        <div class="wv-seg s2" style="width:38.5%">Gravi: 50 (38%)</div>
+      </div>
+      <div class="wv-label" style="font-family:sans-serif;font-size:.85rem;font-weight:700;margin:.5rem 0 .3rem">Composizione del campione — Farmaco B (60 pazienti)</div>
+      <div class="wv-track" style="height:36px">
+        <div class="wv-seg s3" style="width:33.3%">Lievi: 20 (33%)</div>
+        <div class="wv-seg s4" style="width:66.7%">Gravi: 40 (67%)</div>
+      </div>
+      <div class="prose" style="margin-top:1rem">
+        <p>Il farmaco B ha il 67% di pazienti gravi, A solo il 38%. La media di B viene "schiacciata verso il basso" di più — ma siccome il suo tasso anche sui gravi è competitivo, nel totale sembra vincere.</p>
+        <p>In sintesi: <strong>la media aggregata non è la media dei tassi — è la media pesata per le dimensioni dei sottogruppi.</strong></p>
+      </div>
+      <div class="callout warn">
+        Se i due gruppi hanno composizioni molto diverse, la media aggregata può rovesciare il verdetto di ogni singolo sottogruppo.
+      </div>
+    </div>
+  </div>
+
+  <!-- STEP 3 -->
+  <div class="step" id="step3">
+    <div class="step-header" onclick="toggleStep('step3')">
+      <div class="step-num" id="num3">3</div>
+      <div style="flex:1">
+        <div class="step-title">Visualizza il meccanismo</div>
+        <div class="step-subtitle">Barre comparative per i due sottogruppi</div>
+      </div>
+      <div class="step-toggle">▼</div>
+    </div>
+    <div class="step-body">
+      <div class="prose">
+        <p>Guarda come A batte B in ogni riga — e poi perde nel totale. L'anomalia è visibile.</p>
+      </div>
+      <div class="bar-section">
+        <div class="bar-row">
+          <div class="bar-label"><span>Malati lievi — Farmaco A</span><span>75%</span></div>
+          <div class="bar-track"><div class="bar-fill a" style="width:75%">A 75%</div></div>
+        </div>
+        <div class="bar-row">
+          <div class="bar-label"><span>Malati lievi — Farmaco B</span><span>60%</span></div>
+          <div class="bar-track"><div class="bar-fill b" style="width:60%">B 60%</div></div>
+        </div>
+        <hr>
+        <div class="bar-row">
+          <div class="bar-label"><span>Malati gravi — Farmaco A</span><span>20%</span></div>
+          <div class="bar-track"><div class="bar-fill a" style="width:20%">A 20%</div></div>
+        </div>
+        <div class="bar-row">
+          <div class="bar-label"><span>Malati gravi — Farmaco B</span><span>15%</span></div>
+          <div class="bar-track"><div class="bar-fill b" style="width:15%">B 15%</div></div>
+        </div>
+        <hr>
+        <div class="callout warn" style="margin-bottom:.75rem">⚠ Totale aggregato — il verdetto si ribalta</div>
+        <div class="bar-row">
+          <div class="bar-label"><span>TOTALE — Farmaco A</span><span>53%</span></div>
+          <div class="bar-track"><div class="bar-fill total-a" style="width:53%">A 53%</div></div>
+        </div>
+        <div class="bar-row">
+          <div class="bar-label"><span>TOTALE — Farmaco B</span><span>60%</span></div>
+          <div class="bar-track"><div class="bar-fill total-b" style="width:60%">B 60%</div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- STEP 4 — INTERACTIVE -->
+  <div class="step open" id="step4">
+    <div class="step-header" onclick="toggleStep('step4')">
+      <div class="step-num" id="num4">4</div>
+      <div style="flex:1">
+        <div class="step-title">Prova tu — form parametrico</div>
+        <div class="step-subtitle">Modifica i dati e guarda quando emerge il paradosso</div>
+      </div>
+      <div class="step-toggle">▼</div>
+    </div>
+    <div class="step-body">
+
+      <div class="prose">
+        <p>Inserisci il numero di <strong>successi</strong> e il <strong>totale</strong> per ciascun gruppo e sottogruppo. Il sistema calcola i tassi e ti dice se il paradosso è presente.</p>
+      </div>
+
+      <div class="presets">
+        <strong style="font-size:.8rem;font-family:sans-serif;color:var(--muted);align-self:center">Esempi:</strong>
+        <button class="preset-btn active" onclick="loadPreset('farmaco')">Farmaco A vs B</button>
+        <button class="preset-btn" onclick="loadPreset('ammissioni')">Ammissioni Berkeley</button>
+        <button class="preset-btn" onclick="loadPreset('baseball')">Baseball (batting avg)</button>
+        <button class="preset-btn" onclick="loadPreset('nessuno')">Nessun paradosso</button>
+      </div>
+
+      <div id="context-label" class="callout info" style="margin-bottom:1rem">
+        <strong>Scenario:</strong> Due farmaci testati su pazienti lievi e gravi. Ogni cella = successi / totale nel sottogruppo.
+      </div>
+
+      <div class="form-grid">
+        <div class="form-card">
+          <h4>Sottogruppo 1 <span id="sg1label" class="tag tag-a">Malati lievi</span></h4>
+          <div class="field">
+            <label>Successi — <span class="tag tag-a" style="font-size:.72rem">A</span></label>
+            <input type="number" id="a1s" min="0" value="60" oninput="compute()">
+            <span class="rate-badge" id="r_a1">tasso: —</span>
+          </div>
+          <div class="field">
+            <label>Totale — <span class="tag tag-a" style="font-size:.72rem">A</span></label>
+            <input type="number" id="a1t" min="1" value="80" oninput="compute()">
+          </div>
+          <hr>
+          <div class="field">
+            <label>Successi — <span class="tag tag-b" style="font-size:.72rem">B</span></label>
+            <input type="number" id="b1s" min="0" value="12" oninput="compute()">
+            <span class="rate-badge" id="r_b1">tasso: —</span>
+          </div>
+          <div class="field">
+            <label>Totale — <span class="tag tag-b" style="font-size:.72rem">B</span></label>
+            <input type="number" id="b1t" min="1" value="20" oninput="compute()">
+          </div>
+        </div>
+        <div class="form-card">
+          <h4>Sottogruppo 2 <span id="sg2label" class="tag tag-total">Malati gravi</span></h4>
+          <div class="field">
+            <label>Successi — <span class="tag tag-a" style="font-size:.72rem">A</span></label>
+            <input type="number" id="a2s" min="0" value="10" oninput="compute()">
+            <span class="rate-badge" id="r_a2">tasso: —</span>
+          </div>
+          <div class="field">
+            <label>Totale — <span class="tag tag-a" style="font-size:.72rem">A</span></label>
+            <input type="number" id="a2t" min="1" value="50" oninput="compute()">
+          </div>
+          <hr>
+          <div class="field">
+            <label>Successi — <span class="tag tag-b" style="font-size:.72rem">B</span></label>
+            <input type="number" id="b2s" min="0" value="6" oninput="compute()">
+            <span class="rate-badge" id="r_b2">tasso: —</span>
+          </div>
+          <div class="field">
+            <label>Totale — <span class="tag tag-b" style="font-size:.72rem">B</span></label>
+            <input type="number" id="b2t" min="1" value="40" oninput="compute()">
+          </div>
+        </div>
+      </div>
+
+      <!-- RISULTATI -->
+      <div id="results-area">
+        <!-- filled by JS -->
+      </div>
+    </div>
+  </div>
+
+  <!-- STEP 5 -->
+  <div class="step" id="step5">
+    <div class="step-header" onclick="toggleStep('step5')">
+      <div class="step-num" id="num5">5</div>
+      <div style="flex:1">
+        <div class="step-title">Come si genera il paradosso — la ricetta</div>
+        <div class="step-subtitle">Le tre condizioni necessarie</div>
+      </div>
+      <div class="step-toggle">▼</div>
+    </div>
+    <div class="step-body">
+      <div class="prose">
+        <p>Il paradosso non è un caso: emerge sempre in presenza di queste tre condizioni.</p>
+      </div>
+      <div class="callout info"><strong>Condizione 1.</strong> Esiste una variabile di confondimento (confounder) — una caratteristica che divide il campione in sottogruppi con tassi di base molto diversi. Nell'esempio: gravità della malattia.</div>
+      <div class="callout info"><strong>Condizione 2.</strong> I due gruppi A e B hanno distribuzioni molto diverse nei sottogruppi. A è sovrarappresentato nel sottogruppo "difficile", B in quello "facile".</div>
+      <div class="callout info"><strong>Condizione 3.</strong> L'effetto del confounder è più grande della differenza reale tra A e B. Il confounder domina la media aggregata.</div>
+      <div class="prose" style="margin-top:1rem">
+        <p><strong>Come smascherarlo:</strong> stratifica sempre i dati per il confounder sospetto. Se il verdetto cambia tra sottogruppi e totale, hai trovato il paradosso. La domanda giusta non è "qual è il tasso complessivo?" ma "qual è il tasso, a parità di condizioni di partenza?".</p>
+      </div>
+      <div class="callout ok">
+        La correzione statistica si chiama <strong>standardizzazione</strong> (o aggiustamento per confounder). Si usano pesi uguali per entrambi i gruppi, eliminando la distorsione da composizione.
+      </div>
+    </div>
+  </div>
+
+  <!-- STEP 6 -->
+  <div class="step" id="step6">
+    <div class="step-header" onclick="toggleStep('step6')">
+      <div class="step-num" id="num6">6</div>
+      <div style="flex:1">
+        <div class="step-title">Casi reali nella storia</div>
+        <div class="step-subtitle">Quando il paradosso ha cambiato le conclusioni</div>
+      </div>
+      <div class="step-toggle">▼</div>
+    </div>
+    <div class="step-body">
+      <div class="tbl-wrap">
+        <table>
+          <tr><th>Anno</th><th>Caso</th><th>Apparenza</th><th>Realtà</th></tr>
+          <tr>
+            <td>1973</td>
+            <td><strong>Ammissioni Berkeley</strong></td>
+            <td>Le donne venivano ammesse meno degli uomini (44% vs 35%)</td>
+            <td>Dipartimento per dipartimento, le donne venivano ammesse di più. Si candidavano ai dipartimenti più selettivi.</td>
+          </tr>
+          <tr>
+            <td>1995–97</td>
+            <td><strong>Batting avg. baseball</strong></td>
+            <td>Derek Jeter aveva media inferiore a David Justice entrambi gli anni</td>
+            <td>Jeter aveva media complessiva superiore su entrambe le stagioni combinate.</td>
+          </tr>
+          <tr>
+            <td>2020</td>
+            <td><strong>Mortalità COVID-19</strong></td>
+            <td>In alcuni paesi il tasso di mortalità sembrava più basso nonostante peggiori cure</td>
+            <td>La distribuzione per età dei contagiati era diversa — paesi con più giovani infetti mostravano mortalità grezza più bassa.</td>
+          </tr>
+          <tr>
+            <td>Ricorrente</td>
+            <td><strong>Trial clinici</strong></td>
+            <td>Farmaco nuovo sembra peggiore del vecchio</td>
+            <td>Viene testato su pazienti più gravi, che avrebbero comunque esiti peggiori.</td>
+          </tr>
+        </table>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<footer>
+  Il Paradosso di Simpson — materiale didattico open source
+</footer>
+
+<script>
+const presets = {
+  farmaco: {
+    label: 'Farmaco A vs B',
+    ctx: '<strong>Scenario:</strong> Due farmaci testati su pazienti lievi e gravi. A è migliore in entrambi i sottogruppi — ma nel totale sembra peggiore.',
+    sg1: 'Malati lievi', sg2: 'Malati gravi',
+    a1s:60, a1t:80,  b1s:12, b1t:20,
+    a2s:10, a2t:50,  b2s:6,  b2t:40
+  },
+  ammissioni: {
+    label: 'Ammissioni Berkeley',
+    ctx: '<strong>Scenario:</strong> Tasso di ammissione per genere (A=Donne, B=Uomini) nei dipartimenti tecnici vs umanistici. Classico caso reale del 1973.',
+    sg1: 'Facoltà tecnica', sg2: 'Facoltà umanistica',
+    a1s:40, a1t:50,  b1s:35, b1t:40,
+    a2s:15, a2t:100, b2s:5,  b2t:25
+  },
+  baseball: {
+    label: 'Baseball (batting avg)',
+    ctx: '<strong>Scenario:</strong> Media battuta di due giocatori (A=Jeter, B=Justice) contro lanciatori mancini vs destri. Caso reale stagioni 1995-97.',
+    sg1: 'Vs mancini', sg2: 'Vs destri',
+    a1s:12, a1t:48,  b1s:45, b1t:140,
+    a2s:70, a2t:220, b2s:25, b2t:65
+  },
+  nessuno: {
+    label: 'Nessun paradosso',
+    ctx: '<strong>Scenario:</strong> Caso senza paradosso — A vince sia nei sottogruppi che nel totale, perché i campioni sono bilanciati.',
+    sg1: 'Gruppo 1', sg2: 'Gruppo 2',
+    a1s:70, a1t:100, b1s:50, b1t:100,
+    a2s:30, a2t:100, b2s:20, b2t:100
+  }
+};
+
+let currentPreset = 'farmaco';
+
+function loadPreset(key) {
+  currentPreset = key;
+  document.querySelectorAll('.preset-btn').forEach(b => b.classList.remove('active'));
+  event.target.classList.add('active');
+  const p = presets[key];
+  document.getElementById('context-label').innerHTML = p.ctx;
+  document.getElementById('sg1label').textContent = p.sg1;
+  document.getElementById('sg2label').textContent = p.sg2;
+  document.getElementById('a1s').value = p.a1s;
+  document.getElementById('a1t').value = p.a1t;
+  document.getElementById('b1s').value = p.b1s;
+  document.getElementById('b1t').value = p.b1t;
+  document.getElementById('a2s').value = p.a2s;
+  document.getElementById('a2t').value = p.a2t;
+  document.getElementById('b2s').value = p.b2s;
+  document.getElementById('b2t').value = p.b2t;
+  compute();
+}
+
+function pct(s, t) {
+  if (!t || t <= 0) return 0;
+  return Math.round(1000 * Math.max(0, Math.min(+s, +t)) / +t) / 10;
+}
+
+function fmt(v) { return v.toFixed(1) + '%'; }
+
+function compute() {
+  const a1s = +document.getElementById('a1s').value || 0;
+  const a1t = Math.max(1, +document.getElementById('a1t').value || 1);
+  const b1s = +document.getElementById('b1s').value || 0;
+  const b1t = Math.max(1, +document.getElementById('b1t').value || 1);
+  const a2s = +document.getElementById('a2s').value || 0;
+  const a2t = Math.max(1, +document.getElementById('a2t').value || 1);
+  const b2s = +document.getElementById('b2s').value || 0;
+  const b2t = Math.max(1, +document.getElementById('b2t').value || 1);
+
+  const ra1 = pct(a1s, a1t), rb1 = pct(b1s, b1t);
+  const ra2 = pct(a2s, a2t), rb2 = pct(b2s, b2t);
+  const totalAs = a1s + a2s, totalAt = a1t + a2t;
+  const totalBs = b1s + b2s, totalBt = b1t + b2t;
+  const raTotal = pct(totalAs, totalAt);
+  const rbTotal = pct(totalBs, totalBt);
+
+  document.getElementById('r_a1').textContent = 'tasso: ' + fmt(ra1);
+  document.getElementById('r_b1').textContent = 'tasso: ' + fmt(rb1);
+  document.getElementById('r_a2').textContent = 'tasso: ' + fmt(ra2);
+  document.getElementById('r_b2').textContent = 'tasso: ' + fmt(rb2);
+
+  const sg1 = document.getElementById('sg1label').textContent;
+  const sg2 = document.getElementById('sg2label').textContent;
+
+  const aWins1 = ra1 > rb1, aWins2 = ra2 > rb2;
+  const aTie1 = ra1 === rb1, aTie2 = ra2 === rb2;
+  const aWinsTotal = raTotal > rbTotal;
+
+  // Paradox: A wins (or ties) both subgroups but loses total, or vice versa
+  const paradox = ((aWins1 || aTie1) && (aWins2 || aTie2) && !aWinsTotal && raTotal !== rbTotal)
+               || (!aWins1 && !aTie1 && !aWins2 && !aTie2 && aWinsTotal);
+
+  const wA1 = Math.round(100 * a1t / (a1t + a2t));
+  const wB1 = Math.round(100 * b1t / (b1t + b2t));
+
+  const html = `
+    <div class="score-row">
+      <div class="score-card blue-card">
+        <div class="sc-label">A — ${sg1}</div>
+        <div class="sc-val">${fmt(ra1)}</div>
+      </div>
+      <div class="score-card blue-card">
+        <div class="sc-label">A — ${sg2}</div>
+        <div class="sc-val">${fmt(ra2)}</div>
+      </div>
+      <div class="score-card ${aWinsTotal ? 'blue-card' : 'red-card'}">
+        <div class="sc-label">A — TOTALE</div>
+        <div class="sc-val">${fmt(raTotal)}</div>
+      </div>
+    </div>
+    <div class="score-row">
+      <div class="score-card green-card">
+        <div class="sc-label">B — ${sg1}</div>
+        <div class="sc-val">${fmt(rb1)}</div>
+      </div>
+      <div class="score-card green-card">
+        <div class="sc-label">B — ${sg2}</div>
+        <div class="sc-val">${fmt(rb2)}</div>
+      </div>
+      <div class="score-card ${!aWinsTotal && raTotal !== rbTotal ? 'green-card' : ''}">
+        <div class="sc-label">B — TOTALE</div>
+        <div class="sc-val">${fmt(rbTotal)}</div>
+      </div>
+    </div>
+
+    <div style="margin:1rem 0">
+      <div class="wv-label" style="font-family:sans-serif;font-size:.82rem;font-weight:700;margin-bottom:.3rem">Mix campione — A (${totalAt} totali)</div>
+      <div class="wv-track">
+        <div class="wv-seg s1" style="width:${wA1}%">${wA1 > 12 ? sg1 + ' ' + wA1 + '%' : ''}</div>
+        <div class="wv-seg s2" style="width:${100 - wA1}%">${(100-wA1) > 12 ? sg2 + ' ' + (100-wA1) + '%' : ''}</div>
+      </div>
+      <div class="wv-label" style="font-family:sans-serif;font-size:.82rem;font-weight:700;margin:.4rem 0 .3rem">Mix campione — B (${totalBt} totali)</div>
+      <div class="wv-track">
+        <div class="wv-seg s3" style="width:${wB1}%">${wB1 > 12 ? sg1 + ' ' + wB1 + '%' : ''}</div>
+        <div class="wv-seg s4" style="width:${100-wB1}%">${(100-wB1) > 12 ? sg2 + ' ' + (100-wB1) + '%' : ''}</div>
+      </div>
+    </div>
+
+    <div class="result-box ${paradox ? 'paradox' : 'no-paradox'}">
+      <div class="result-title ${paradox ? 'paradox' : 'no-paradox'}">
+        ${paradox ? '⚠ Paradosso di Simpson rilevato!' : '✓ Nessun paradosso in questo dataset'}
+      </div>
+      <div class="result-explain">
+        ${paradox ? buildParadoxExplain(sg1, sg2, ra1, rb1, ra2, rb2, raTotal, rbTotal, wA1, wB1, aWins1, aWins2) : buildNormalExplain(sg1, sg2, ra1, rb1, ra2, rb2, raTotal, rbTotal)}
+      </div>
+    </div>
+
+    <div class="bar-section" style="margin-top:1.2rem">
+      <div style="display:flex;gap:12px;flex-wrap:wrap;font-size:.78rem;font-family:sans-serif;color:var(--muted);margin-bottom:.5rem">
+        <span><span style="display:inline-block;width:10px;height:10px;background:var(--blue);border-radius:2px;margin-right:4px"></span>A</span>
+        <span><span style="display:inline-block;width:10px;height:10px;background:var(--green);border-radius:2px;margin-right:4px"></span>B</span>
+      </div>
+      ${barPair(sg1, ra1, rb1)}
+      ${barPair(sg2, ra2, rb2)}
+      <div style="border-top:2px dashed var(--border);margin:8px 0"></div>
+      ${barPairTotal(raTotal, rbTotal, paradox)}
+    </div>
+  `;
+  document.getElementById('results-area').innerHTML = html;
+}
+
+function buildParadoxExplain(sg1, sg2, ra1, rb1, ra2, rb2, raTotal, rbTotal, wA1, wB1, w1, w2) {
+  const winner = w1 ? 'A' : 'B';
+  const loser = w1 ? 'B' : 'A';
+  const wA2 = 100 - wA1, wB2 = 100 - wB1;
+  return `A è ${w1 ? 'superiore' : 'inferiore'} a B nel sottogruppo <em>${sg1}</em> (${fmt(ra1)} vs ${fmt(rb1)}) 
+  e nel sottogruppo <em>${sg2}</em> (${fmt(ra2)} vs ${fmt(rb2)}). 
+  Ma nel totale aggregato A ottiene ${fmt(raTotal)} contro il ${fmt(rbTotal)} di B. 
+  <br><br>
+  Il motivo: A ha il ${wA1}% dei casi nel primo sottogruppo e il ${wA2}% nel secondo; 
+  B ha il ${wB1}% nel primo e il ${wB2}% nel secondo. 
+  Questa differenza di composizione ribalta il verdetto. Il confounder (la distribuzione) pesa più della differenza reale tra i due gruppi.`;
+}
+
+function buildNormalExplain(sg1, sg2, ra1, rb1, ra2, rb2, raTotal, rbTotal) {
+  const aWins1 = ra1 >= rb1, aWins2 = ra2 >= rb2, aWinsT = raTotal >= rbTotal;
+  return `Il verdetto è coerente tra sottogruppi e totale. A ${aWinsT ? 'vince' : 'perde'} in entrambi i sottogruppi (${fmt(ra1)} vs ${fmt(rb1)} e ${fmt(ra2)} vs ${fmt(rb2)}) e nel totale (${fmt(raTotal)} vs ${fmt(rbTotal)}). 
+  Non c'è inversione. Prova a cambiare i numeri per alterare il bilanciamento dei campioni — per esempio, metti molti più casi difficili in A che in B.`;
+}
+
+function barPair(label, va, vb) {
+  return `
+    <div class="bar-row">
+      <div class="bar-label"><span>${label} — A</span><span>${fmt(va)}</span></div>
+      <div class="bar-track"><div class="bar-fill a" style="width:${va}%">${va > 8 ? fmt(va) : ''}</div></div>
+    </div>
+    <div class="bar-row">
+      <div class="bar-label"><span>${label} — B</span><span>${fmt(vb)}</span></div>
+      <div class="bar-track"><div class="bar-fill b" style="width:${vb}%">${vb > 8 ? fmt(vb) : ''}</div></div>
+    </div>
+  `;
+}
+
+function barPairTotal(va, vb, paradox) {
+  return `
+    <div class="bar-row">
+      <div class="bar-label"><span>TOTALE — A${paradox ? ' ⚠' : ''}</span><span>${fmt(va)}</span></div>
+      <div class="bar-track"><div class="bar-fill total-a" style="width:${va}%">${va > 8 ? fmt(va) : ''}</div></div>
+    </div>
+    <div class="bar-row">
+      <div class="bar-label"><span>TOTALE — B${paradox ? ' ⚠' : ''}</span><span>${fmt(vb)}</span></div>
+      <div class="bar-track"><div class="bar-fill total-b" style="width:${vb}%">${vb > 8 ? fmt(vb) : ''}</div></div>
+    </div>
+  `;
+}
+
+function toggleStep(id) {
+  const el = document.getElementById(id);
+  el.classList.toggle('open');
+}
+
+compute();
+</script>
+</body>
+</html>
